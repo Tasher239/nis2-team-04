@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     checkpoint_path: Path = Path("output/checkpoints")
     checkpoint_interval_ms: int = Field(default=1000, gt=0)
     output_root: Path = Path("output")
+    attempt_path: Path | None = None
+    event_delay_ms: float = Field(default=0, ge=0)
 
     @property
     def output_path(self) -> Path:

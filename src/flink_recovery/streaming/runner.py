@@ -64,11 +64,12 @@ class CommandLog:
     def __init__(self, run_directory: RunDirectory) -> None:
         self._directory = run_directory
 
-    def record(self, event: CommandEvent) -> None:
+    def record(self, event: CommandEvent, **details: str | int) -> CommandRecord:
         self._directory.create()
-        record = CommandRecord(event=event, time_ns=time.time_ns())
+        record = CommandRecord(event=event, time_ns=time.time_ns(), details=details or None)
         with self._directory.commands_path.open("a") as stream:
-            stream.write(record.model_dump_json() + "\n")
+            stream.write(record.model_dump_json(exclude_none=True) + "\n")
+        return record
 
 
 class CanonicalSavepointStopper:
@@ -105,8 +106,13 @@ class JobRunner:
             env,
             settings.input_path.absolute().as_uri(),
             self._run_directory.path.absolute().as_uri(),
+            attempt_path=settings.attempt_path,
+            event_delay_ms=settings.event_delay_ms,
         ).build()
         return env
+
+    def submit(self) -> str:
+        return str(self._environment().execute_async(JOB_NAME).get_job_id())
 
     def _check_restore(self, savepoint: Path) -> None:
         directory = self._run_directory

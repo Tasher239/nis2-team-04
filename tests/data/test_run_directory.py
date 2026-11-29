@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from flink_recovery.data.jsonl import JsonLinesReader
 from flink_recovery.data.run_directory import RunDirectory, portable_path
 from flink_recovery.domain.journal import CommandEvent, CommandRecord
 
@@ -29,6 +30,28 @@ def test_records_come_from_every_part_file(tmp_path: Path) -> None:
 def test_missing_commands_journal_is_empty(tmp_path: Path) -> None:
     write_parts(tmp_path, [{"processed_at_ns": 1}])
     assert RunDirectory(tmp_path).commands() == []
+
+
+def test_partial_last_attempt_is_not_treated_as_a_complete_event(tmp_path: Path) -> None:
+    attempts = tmp_path / "attempts"
+    attempts.mkdir()
+    row = {"processed_at_ns": 1}
+    (attempts / "attempt-0-test.jsonl").write_text(json.dumps(row) + '\n{"event_id":')
+    assert RunDirectory(tmp_path).attempts() == [row]
+
+
+def test_invalid_complete_attempt_is_not_silently_ignored(tmp_path: Path) -> None:
+    attempts = tmp_path / "attempts"
+    attempts.mkdir()
+    (attempts / "attempt-0-test.jsonl").write_text("not json\n")
+    with pytest.raises(json.JSONDecodeError):
+        RunDirectory(tmp_path).attempts()
+
+
+def test_normal_input_does_not_require_a_trailing_newline(tmp_path: Path) -> None:
+    path = tmp_path / "input.jsonl"
+    path.write_text('{"event_id": 1}')
+    assert JsonLinesReader(path).objects() == [{"event_id": 1}]
 
 
 def test_metadata_round_trip(tmp_path: Path) -> None:

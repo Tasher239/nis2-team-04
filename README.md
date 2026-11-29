@@ -48,7 +48,31 @@ savepoint, измеряет снимок, восстанавливает зад�
 Для этого сохраняются исходные `INPUT_PATH`, `RUN_NAME`, выходной каталог и нужный
 `PARALLELISM`. На один каталог допускается одно восстановление.
 
-[КТ1](nis/checkpoints/01.md)
+## Отказ TaskManager
+
+```sh
+RUN_NAME=tm-failure-demo PYTHONPATH=src .venv/bin/python -m flink_recovery failure-smoke
+PYTHONPATH=src .venv/bin/python -m flink_recovery check output/tm-failure-demo
+PYTHONPATH=src .venv/bin/python -m flink_recovery metrics output/tm-failure-demo --attempts
+```
+
+Сценарий запускает отдельные JobManager и TaskManager, создает checkpoint,
+обрабатывает еще не менее 100 событий и аварийно завершает TaskManager. После запуска
+замены проверяет восстановление из checkpoint, повторы и итоговые количества и суммы, затем
+завершает процессы. Для повтора нужен новый `RUN_NAME`.
+
+В `output/<RUN_NAME>/` сохраняются `failure-smoke.json`, `commands.jsonl`,
+попытки в `attempts/` и логи процессов. При ошибке - `failure.txt`.
+`check` читает зафиксированный выход, `metrics --attempts` учитывает повторы.
+
+`metrics.pause_s` - от последней попытки перед сбоем до первой после восстановления.
+`metrics.recovery_s` - от команды запуска замены до первой попытки,
+`failure_to_first_event_s` - от команды завершения старого TaskManager до первой
+попытки после восстановления. Все времена в секундах.
+
+Периодический интервал checkpoint - один час.
+Задержка по умолчанию - 1 мс на событие (`--event-delay-ms`), число событий
+после checkpoint меняет `--events-after-checkpoint`.
 
 ## Навигация
 

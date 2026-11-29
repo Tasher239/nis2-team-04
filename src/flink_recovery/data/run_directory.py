@@ -68,13 +68,24 @@ class RunDirectory:
             rows.extend(JsonLinesReader(path).models(model))
         return rows
 
+    def attempts(self) -> list[dict]:
+        return [
+            row
+            for path in sorted((self._path / "attempts").glob("attempt-*.jsonl"))
+            for row in JsonLinesReader(path, complete_only=True).objects()
+        ]
+
     def commands(self) -> list[CommandRecord]:
         if not self.commands_path.exists():
             return []
         return JsonLinesReader(self.commands_path).models(CommandRecord)
 
-    def journal(self) -> RunJournal:
-        return RunJournal.from_parts(self.commands(), self.records(ProcessedRecord))
+    def journal(self, *, attempts: bool = False) -> RunJournal:
+        records = (
+            [ProcessedRecord.model_validate(row) for row in self.attempts()]
+            if attempts else self.records(ProcessedRecord)
+        )
+        return RunJournal.from_parts(self.commands(), records)
 
     def read_model(self, path: Path, model: type[ModelT]) -> ModelT:
         return model.model_validate_json(path.read_text())

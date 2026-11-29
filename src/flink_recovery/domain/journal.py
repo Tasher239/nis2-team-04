@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, NonNegativeInt
 
 class CommandEvent(StrEnum):
     EXECUTE_REQUESTED = "execute_requested"
+    CHECKPOINT_REQUESTED = "checkpoint_requested"
+    CHECKPOINT_COMPLETED = "checkpoint_completed"
+    TASKMANAGER_KILL_REQUESTED = "taskmanager_kill_requested"
     STOP_REQUESTED = "stop_requested"
     SAVEPOINT_COMPLETED = "savepoint_completed"
     RESTORE_REQUESTED = "restore_requested"
@@ -18,6 +21,7 @@ class CommandRecord(BaseModel):
 
     event: CommandEvent
     time_ns: NonNegativeInt
+    details: dict[str, str | int] | None = None
 
 
 class ProcessedRecord(BaseModel):
