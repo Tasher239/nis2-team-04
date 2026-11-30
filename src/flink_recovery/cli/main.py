@@ -71,13 +71,23 @@ def failure_smoke(
 def recovery_smoke(
     restore_parallelism: Annotated[int, typer.Option(min=1)] = DEFAULT_RESTORE_PARALLELISM,
     stop_after_s: Annotated[float, typer.Option(min=1)] = DEFAULT_STOP_AFTER_S,
+    stop_after_events: Annotated[int | None, typer.Option(min=1)] = None,
+    timeout_s: Annotated[float, typer.Option(min=1)] = 180,
 ) -> None:
     """Stop with a savepoint, restore, validate and measure one local experiment."""
     from flink_recovery.streaming.smoke import RecoverySmoke
 
-    report = RecoverySmoke(Settings()).run(restore_parallelism, stop_after_s)
+    report = RecoverySmoke(Settings()).run(
+        restore_parallelism, stop_after_s, stop_after_events, timeout_s
+    )
     typer.echo(report.model_dump_json(indent=2))
-    raise typer.Exit(0 if report.check.ok else 1)
+    phases = report.partitioning.values()
+    partition_ok = all(
+        phase["records"] and not any(phase[key] for key in (
+            "missing_users", "unexpected_users", "conflicting_owners", "invalid_subtasks"
+        )) for phase in phases
+    )
+    raise typer.Exit(0 if report.check.ok and partition_ok else 1)
 
 
 @app.command()

@@ -5,6 +5,7 @@ import sys
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 
@@ -147,3 +148,12 @@ def test_existing_experiment_is_not_overwritten(tmp_path: Path) -> None:
     with pytest.raises(FileExistsError):
         TaskManagerFailure(settings).run(100, 1, 30)
     assert marker.read_text() == "previous result"
+
+
+def test_cluster_cleanup_attempts_every_process_even_if_one_stop_fails() -> None:
+    cluster = object.__new__(LocalCluster)
+    cluster.processes = {"manager": Mock(), "worker": Mock()}
+    cluster.stop = Mock(side_effect=[TimeoutError("worker"), None])
+    with pytest.raises(RuntimeError, match="1 process group"):
+        cluster.close()
+    assert cluster.stop.call_count == 2

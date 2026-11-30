@@ -146,8 +146,14 @@ class LocalCluster:
         raise TimeoutError(f"Process group {process.pid} did not stop")
 
     def close(self) -> None:
+        errors = []
         for process in reversed(list(self.processes.values())):
-            self.stop(process)
+            try:
+                self.stop(process)
+            except Exception as error:
+                errors.append(error)
+        if errors:
+            raise RuntimeError(f"Failed to stop {len(errors)} process group(s)") from errors[0]
 
     def request(self, path: str, body: dict | None = None) -> dict[str, Any]:
         request = Request(
@@ -202,12 +208,21 @@ class TaskManagerFailure:
         try:
             cluster = LocalCluster(self.directory.path, settings)
             report = self._experiment(cluster, settings, events_after_checkpoint, timeout_s)
-        except BaseException:
-            self.directory.write_failure(traceback.format_exc())
-            raise
-        finally:
+        except BaseException as error:
+            failure = traceback.format_exc()
             if cluster is not None:
-                cluster.close()
+                try:
+                    cluster.close()
+                except Exception as cleanup_error:
+                    failure += "\nCleanup also failed:\n" + traceback.format_exc()
+                    error.add_note(f"Cluster cleanup also failed: {cleanup_error}")
+            self.directory.write_failure(failure)
+            raise
+        try:
+            cluster.close()
+        except Exception:
+            self.directory.write_failure("Cluster cleanup failed:\n" + traceback.format_exc())
+            raise
         report["processes_stopped"] = all(
             cluster.group_stopped(p) for p in cluster.processes.values()
         )
@@ -267,12 +282,14 @@ class TaskManagerFailure:
         checkpoint = wait(completed_checkpoint, "completed checkpoint")
         self.log.record(CommandEvent.CHECKPOINT_COMPLETED, checkpoint_id=checkpoint["id"])
         baseline = len(self.directory.attempts())
-        before = wait(lambda: attempts_ready(baseline + extra_events), "post-checkpoint events")
-        initial_attempts = {row["attempt_id"] for row in before}
+        wait(lambda: attempts_ready(baseline + extra_events), "post-checkpoint events")
         failure = self.log.record(
             CommandEvent.TASKMANAGER_KILL_REQUESTED, pid=worker.pid, worker_id=initial_worker
         )
         cluster.stop(worker, kill=True)
+        # Include every attempt created by the original worker, including a subtask
+        # that began after the last poll. The replacement has not been started yet.
+        initial_attempts = {row["attempt_id"] for row in self.directory.attempts()}
         if manager.poll() is not None:
             raise RuntimeError("JobManager did not survive the worker failure")
         wait(

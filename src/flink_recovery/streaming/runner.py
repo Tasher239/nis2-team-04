@@ -22,6 +22,7 @@ from flink_recovery.constants import (
 )
 from flink_recovery.data.run_directory import RunDirectory, portable_path
 from flink_recovery.domain.journal import CommandEvent, CommandRecord
+from flink_recovery.domain.progress import progress_ready
 from flink_recovery.streaming.environment import FlinkEnvironmentFactory
 from flink_recovery.streaming.pipeline import PurchaseTotalsPipeline
 
@@ -158,7 +159,10 @@ class JobRunner:
                 raise TimeoutError(f"Job did not reach RUNNING in {RUNNING_TIMEOUT_S} seconds")
             time.sleep(POLL_INTERVAL_S)
 
-    def stop_with_savepoint(self, stop_after_s: float) -> SavepointMetadata:
+    def stop_with_savepoint(
+        self, stop_after_s: float, *, minimum_events: int | None = None,
+        expected_users: set[int] | None = None, timeout_s: float = 180,
+    ) -> SavepointMetadata:
         if self._run_directory.exists():
             raise FileExistsError("Output directory must not exist; choose a new RUN_NAME")
         env = self._environment()
@@ -167,7 +171,20 @@ class JobRunner:
         client = env.execute_async(JOB_NAME)
         try:
             self._wait_running(client)
-            time.sleep(stop_after_s)
+            if minimum_events is None:
+                time.sleep(stop_after_s)
+            else:
+                if self._settings.attempt_path is None or expected_users is None:
+                    raise ValueError("Progress stop requires attempt logging and expected users")
+                deadline = time.monotonic() + timeout_s
+                while not progress_ready(
+                    self._run_directory.attempts(), expected_users, minimum_events
+                ):
+                    if client.get_job_execution_result().done():
+                        raise RuntimeError("Job finished before reaching the stop point")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Timed out waiting for the requested progress")
+                    time.sleep(POLL_INTERVAL_S)
             log.record(CommandEvent.STOP_REQUESTED)
             target = self._settings.output_root / SAVEPOINTS_DIR / self._settings.run_name
             path = CanonicalSavepointStopper(client).stop(target)
