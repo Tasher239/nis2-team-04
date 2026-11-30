@@ -1,0 +1,7 @@
+{
+  "job_id": "7948a2726a421df912d57b8d50e805ef",
+  "net_runtime_ms": 103143,
+  "parallelism": 4,
+  "checkpoint_directory": "/tmp/nis2-kt2-checkpoints",
+  "restored_from": "/tmp/nis2-kt2-results/savepoints/rescale1/savepoint-1dbda2-4768aa19a613"
+}

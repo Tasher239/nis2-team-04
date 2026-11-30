@@ -1,0 +1,5 @@
+{"event":"execute_requested","time_ns":1796036754527907291}
+{"event":"stop_requested","time_ns":1796036770848583692}
+{"event":"savepoint_completed","time_ns":1796036839059769947}
+{"event":"restore_requested","time_ns":1796036840680857235}
+{"event":"job_finished","time_ns":1796036945626095293}

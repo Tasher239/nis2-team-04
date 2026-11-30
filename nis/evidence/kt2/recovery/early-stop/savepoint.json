@@ -1,0 +1,10 @@
+{
+  "job_id": "3840e1b4dec6b41a3d023f618a362e77",
+  "parallelism": 2,
+  "savepoint_path": "/tmp/nis2-kt2-results/savepoints/restart5/savepoint-3840e1-0c105d90e31f",
+  "savepoint_bytes": 16192,
+  "files": {
+    "_metadata": 16192
+  },
+  "format": "canonical"
+}
