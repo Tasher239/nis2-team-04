@@ -64,7 +64,9 @@ class RecoverySmoke:
         if minimum_events is not None:
             if minimum_events >= len(events):
                 raise ValueError("Stop target must be smaller than the input")
-            settings = settings.model_copy(update={"attempt_path": self._directory.path / "attempts"})
+            settings = settings.model_copy(
+                update={"attempt_path": self._directory.path / "attempts"}
+            )
         savepoint = JobRunner(settings).stop_with_savepoint(
             stop_after_s, minimum_events=minimum_events,
             expected_users={event.user_id for event in events}, timeout_s=timeout_s,

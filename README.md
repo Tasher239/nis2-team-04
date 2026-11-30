@@ -91,6 +91,22 @@ PYTHONPATH=src .venv/bin/python -m flink_recovery metrics output/tm-failure-demo
 Задержка по умолчанию - 1 мс на событие (`--event-delay-ms`), число событий
 после checkpoint меняет `--events-after-checkpoint`.
 
+## Влияние файлового источника
+
+`source-smoke` восстанавливает задание с тем же параллелизмом и сохраняет
+реальную позицию reader из savepoint, размер состояния и время до первого события.
+Для серии с разными позициями и числом пользователей запустите:
+
+```sh
+uv run python scripts/run_source_study.py --root output/ivan-source-new
+uv run python scripts/compare_source_study.py output/ivan-source-new --full-check > output/ivan-source-new/summary.json
+```
+
+Скрипт сам создаст входы на миллион покупок, выполнит пять опытов и сохранит
+журналы и выборки памяти. Нужен новый каталог `--root` и JDK 17.
+[Условия сравнения](nis/experiment-plan.md#отдельная-проверка-файлового-источника) и
+[результаты КТ2](nis/checkpoints/02.md#влияние-файлового-источника).
+
 ## Навигация
 
 - [Описание проекта](nis/project.md)

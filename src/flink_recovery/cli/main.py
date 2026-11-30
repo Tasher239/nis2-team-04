@@ -91,6 +91,18 @@ def recovery_smoke(
 
 
 @app.command()
+def source_smoke(
+    stop_after_events: Annotated[int, typer.Option(min=1)],
+    timeout_s: Annotated[float, typer.Option(min=1)] = 300,
+) -> None:
+    """Restore at the same parallelism and record the saved text-file reader position."""
+    from flink_recovery.streaming.source_recovery import SourceRecoveryExperiment
+
+    report = SourceRecoveryExperiment(Settings()).run(stop_after_events, timeout_s)
+    typer.echo(json.dumps(report, indent=2))
+
+
+@app.command()
 def check(run_dir: OptionalPath = None) -> None:
     events = JsonLinesReader(Settings().input_path).models(Purchase)
     report = ResultValidator().validate(events, resolve_run_dir(run_dir).records(AggregateRecord))

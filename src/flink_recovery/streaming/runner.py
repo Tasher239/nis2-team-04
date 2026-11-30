@@ -20,9 +20,9 @@ from flink_recovery.constants import (
     SAVEPOINT_METADATA_FILE,
     SAVEPOINTS_DIR,
 )
+from flink_recovery.data.attempt_progress import AttemptProgress
 from flink_recovery.data.run_directory import RunDirectory, portable_path
 from flink_recovery.domain.journal import CommandEvent, CommandRecord
-from flink_recovery.domain.progress import progress_ready
 from flink_recovery.streaming.environment import FlinkEnvironmentFactory
 from flink_recovery.streaming.pipeline import PurchaseTotalsPipeline
 
@@ -177,9 +177,8 @@ class JobRunner:
                 if self._settings.attempt_path is None or expected_users is None:
                     raise ValueError("Progress stop requires attempt logging and expected users")
                 deadline = time.monotonic() + timeout_s
-                while not progress_ready(
-                    self._run_directory.attempts(), expected_users, minimum_events
-                ):
+                progress = AttemptProgress(self._settings.attempt_path)
+                while not progress.ready(expected_users, minimum_events):
                     if client.get_job_execution_result().done():
                         raise RuntimeError("Job finished before reaching the stop point")
                     if time.monotonic() >= deadline:
