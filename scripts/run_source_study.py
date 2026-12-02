@@ -54,15 +54,17 @@ def stop_group(process: subprocess.Popen) -> None:
     for sig in (signal.SIGTERM, signal.SIGKILL):
         if not group_alive(process.pid):
             break
+        signal_error = None
         try:
             os.killpg(process.pid, sig)
-        except (ProcessLookupError, PermissionError):
-            # On macOS the final member can disappear between ps and killpg.
-            if group_alive(process.pid):
-                raise
+        except (ProcessLookupError, PermissionError) as error:
+            signal_error = error
         deadline = time.monotonic() + 10
         while group_alive(process.pid) and time.monotonic() < deadline:
+            process.poll()
             time.sleep(0.1)
+        if signal_error is not None and group_alive(process.pid):
+            raise signal_error
     process.wait(timeout=10)
     if group_alive(process.pid):
         raise RuntimeError(f"Process group {process.pid} is still running")
@@ -95,6 +97,7 @@ def measure(command: list[str], env: dict, directory: Path, timeout_s: float) ->
             finally:
                 (directory / "resources.json").write_text(json.dumps({
                     "wall_s": time.monotonic() - start,
+                    "pid": process.pid,
                     "returncode": process.returncode,
                     "cleanup_ok": cleanup_ok,
                     "peak_sampled": peak,

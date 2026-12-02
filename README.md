@@ -112,6 +112,7 @@ uv run python scripts/compare_source_study.py output/ivan-source-new --full-chec
 - [Описание проекта](nis/project.md)
 - [План эксперимента](nis/experiment-plan.md)
 - [Контрольная точка 1](nis/checkpoints/01.md)
+- [Контрольная точка 2](nis/checkpoints/02.md)
 - Код: [команды CLI](src/flink_recovery/cli/main.py), [запуск Flink](src/flink_recovery/streaming/runner.py)
 - Тесты: [проверка результата](tests/domain/test_validation.py), [расчет метрик](tests/domain/test_metrics.py)
 - Данные: [data/purchases.jsonl](data/purchases.jsonl), крупные входы генерируются командой `generate`
