@@ -9,11 +9,17 @@ ModelT = TypeVar("ModelT", bound=BaseModel)
 
 
 class JsonLinesReader:
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, *, complete_only: bool = False) -> None:
         self._path = path
+        self._complete_only = complete_only
 
     def lines(self) -> Iterator[str]:
-        return (line for line in self._path.read_text().splitlines() if line.strip())
+        with self._path.open() as stream:
+            for line in stream:
+                if self._complete_only and not line.endswith("\n"):
+                    break
+                if line.strip():
+                    yield line.rstrip("\r\n")
 
     def objects(self) -> list[dict]:
         return [json.loads(line) for line in self.lines()]

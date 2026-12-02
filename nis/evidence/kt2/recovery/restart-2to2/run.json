@@ -1,0 +1,7 @@
+{
+  "job_id": "09949258f57cedf3a96a8b8bd168f506",
+  "net_runtime_ms": 593656,
+  "parallelism": 2,
+  "checkpoint_directory": "/tmp/nis2-kt2-checkpoints",
+  "restored_from": "/tmp/nis2-kt2-results/savepoints/restart6/savepoint-01efaf-07edcdab9ca0"
+}

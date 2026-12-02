@@ -1,0 +1,7 @@
+Traceback (most recent call last):
+  File "/tmp/nis2-kt2-src/flink_recovery/streaming/smoke.py", line 51, in run
+    report = self._experiment(restore_parallelism, stop_after_s, minimum_events, timeout_s)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/tmp/nis2-kt2-src/flink_recovery/streaming/smoke.py", line 80, in _experiment
+    raise ValueError("Smoke requires nonempty output on both sides of restore")
+ValueError: Smoke requires nonempty output on both sides of restore

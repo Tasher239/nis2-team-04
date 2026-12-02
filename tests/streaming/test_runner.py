@@ -63,8 +63,10 @@ def stopped_run(tmp_path: Path) -> tuple[Settings, Path]:
 
 def test_commands_survive_new_logger_and_keep_original_times(tmp_path: Path) -> None:
     directory = RunDirectory(tmp_path)
-    CommandLog(directory).record(CommandEvent.STOP_REQUESTED)
+    recorded = CommandLog(directory).record(CommandEvent.STOP_REQUESTED, pid=123)
     first = directory.commands()[0]
+    assert recorded == first
+    assert first.details == {"pid": 123}
     CommandLog(directory).record(CommandEvent.SAVEPOINT_COMPLETED)
     assert directory.commands()[0] == first
     assert [c.event for c in directory.commands()] == [

@@ -20,6 +20,7 @@ from flink_recovery.constants import (
     SAVEPOINT_METADATA_FILE,
     SAVEPOINTS_DIR,
 )
+from flink_recovery.data.attempt_progress import AttemptProgress
 from flink_recovery.data.run_directory import RunDirectory, portable_path
 from flink_recovery.domain.journal import CommandEvent, CommandRecord
 from flink_recovery.streaming.environment import FlinkEnvironmentFactory
@@ -64,11 +65,12 @@ class CommandLog:
     def __init__(self, run_directory: RunDirectory) -> None:
         self._directory = run_directory
 
-    def record(self, event: CommandEvent) -> None:
+    def record(self, event: CommandEvent, **details: str | int) -> CommandRecord:
         self._directory.create()
-        record = CommandRecord(event=event, time_ns=time.time_ns())
+        record = CommandRecord(event=event, time_ns=time.time_ns(), details=details or None)
         with self._directory.commands_path.open("a") as stream:
-            stream.write(record.model_dump_json() + "\n")
+            stream.write(record.model_dump_json(exclude_none=True) + "\n")
+        return record
 
 
 class CanonicalSavepointStopper:
@@ -105,8 +107,13 @@ class JobRunner:
             env,
             settings.input_path.absolute().as_uri(),
             self._run_directory.path.absolute().as_uri(),
+            attempt_path=settings.attempt_path,
+            event_delay_ms=settings.event_delay_ms,
         ).build()
         return env
+
+    def submit(self) -> str:
+        return str(self._environment().execute_async(JOB_NAME).get_job_id())
 
     def _check_restore(self, savepoint: Path) -> None:
         directory = self._run_directory
@@ -152,7 +159,10 @@ class JobRunner:
                 raise TimeoutError(f"Job did not reach RUNNING in {RUNNING_TIMEOUT_S} seconds")
             time.sleep(POLL_INTERVAL_S)
 
-    def stop_with_savepoint(self, stop_after_s: float) -> SavepointMetadata:
+    def stop_with_savepoint(
+        self, stop_after_s: float, *, minimum_events: int | None = None,
+        expected_users: set[int] | None = None, timeout_s: float = 180,
+    ) -> SavepointMetadata:
         if self._run_directory.exists():
             raise FileExistsError("Output directory must not exist; choose a new RUN_NAME")
         env = self._environment()
@@ -161,7 +171,19 @@ class JobRunner:
         client = env.execute_async(JOB_NAME)
         try:
             self._wait_running(client)
-            time.sleep(stop_after_s)
+            if minimum_events is None:
+                time.sleep(stop_after_s)
+            else:
+                if self._settings.attempt_path is None or expected_users is None:
+                    raise ValueError("Progress stop requires attempt logging and expected users")
+                deadline = time.monotonic() + timeout_s
+                progress = AttemptProgress(self._settings.attempt_path)
+                while not progress.ready(expected_users, minimum_events):
+                    if client.get_job_execution_result().done():
+                        raise RuntimeError("Job finished before reaching the stop point")
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError("Timed out waiting for the requested progress")
+                    time.sleep(POLL_INTERVAL_S)
             log.record(CommandEvent.STOP_REQUESTED)
             target = self._settings.output_root / SAVEPOINTS_DIR / self._settings.run_name
             path = CanonicalSavepointStopper(client).stop(target)

@@ -44,17 +44,62 @@ def run(savepoint: Annotated[Path | None, typer.Option()] = None) -> None:
     typer.echo(JobRunner(Settings()).run(savepoint).model_dump_json(indent=2))
 
 
+@app.command(hidden=True)
+def submit() -> None:
+    from flink_recovery.streaming.runner import JobRunner
+
+    typer.echo(JobRunner(Settings()).submit())
+
+
+@app.command()
+def failure_smoke(
+    events_after_checkpoint: Annotated[int, typer.Option(min=1)] = 100,
+    event_delay_ms: Annotated[float, typer.Option(min=0)] = 1,
+    timeout_s: Annotated[float, typer.Option(min=1)] = 180,
+) -> None:
+    """Kill an owned TaskManager, recover from a checkpoint and validate the output."""
+    from flink_recovery.streaming.failure import TaskManagerFailure
+
+    report = TaskManagerFailure(Settings()).run(
+        events_after_checkpoint, event_delay_ms, timeout_s
+    )
+    typer.echo(json.dumps(report, indent=2))
+    raise typer.Exit(0 if report["ok"] else 1)
+
+
 @app.command()
 def recovery_smoke(
     restore_parallelism: Annotated[int, typer.Option(min=1)] = DEFAULT_RESTORE_PARALLELISM,
     stop_after_s: Annotated[float, typer.Option(min=1)] = DEFAULT_STOP_AFTER_S,
+    stop_after_events: Annotated[int | None, typer.Option(min=1)] = None,
+    timeout_s: Annotated[float, typer.Option(min=1)] = 180,
 ) -> None:
     """Stop with a savepoint, restore, validate and measure one local experiment."""
     from flink_recovery.streaming.smoke import RecoverySmoke
 
-    report = RecoverySmoke(Settings()).run(restore_parallelism, stop_after_s)
+    report = RecoverySmoke(Settings()).run(
+        restore_parallelism, stop_after_s, stop_after_events, timeout_s
+    )
     typer.echo(report.model_dump_json(indent=2))
-    raise typer.Exit(0 if report.check.ok else 1)
+    phases = report.partitioning.values()
+    partition_ok = all(
+        phase["records"] and not any(phase[key] for key in (
+            "missing_users", "unexpected_users", "conflicting_owners", "invalid_subtasks"
+        )) for phase in phases
+    )
+    raise typer.Exit(0 if report.check.ok and partition_ok else 1)
+
+
+@app.command()
+def source_smoke(
+    stop_after_events: Annotated[int, typer.Option(min=1)],
+    timeout_s: Annotated[float, typer.Option(min=1)] = 300,
+) -> None:
+    """Restore at the same parallelism and record the saved text-file reader position."""
+    from flink_recovery.streaming.source_recovery import SourceRecoveryExperiment
+
+    report = SourceRecoveryExperiment(Settings()).run(stop_after_events, timeout_s)
+    typer.echo(json.dumps(report, indent=2))
 
 
 @app.command()
@@ -66,6 +111,11 @@ def check(run_dir: OptionalPath = None) -> None:
 
 
 @app.command()
-def metrics(run_dir: OptionalPath = None) -> None:
-    report = JournalAnalyzer().analyze(resolve_run_dir(run_dir).journal())
+def metrics(
+    run_dir: OptionalPath = None,
+    attempts: Annotated[
+        bool, typer.Option(help="Measure processing attempts, including replay.")
+    ] = False,
+) -> None:
+    report = JournalAnalyzer().analyze(resolve_run_dir(run_dir).journal(attempts=attempts))
     typer.echo(report.model_dump_json(indent=2))
